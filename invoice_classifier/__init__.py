@@ -1,0 +1,2 @@
+"""Clasificador automático de facturas."""
+

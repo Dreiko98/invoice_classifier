@@ -1,0 +1,10 @@
+services:
+  invoice-classifier:
+    build: .
+    restart: always
+    env_file:
+      - .env
+    volumes:
+      - ./data:/app/data
+      - ./assets/comunidades.csv:/app/assets/comunidades.csv:ro
+

@@ -4,4 +4,5 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 data/
+state/
 data_backup_*/

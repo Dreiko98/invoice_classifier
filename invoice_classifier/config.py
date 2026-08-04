@@ -16,6 +16,11 @@ def env_bool(name: str, default: bool) -> bool:
 class MailboxConfig:
     email: str
     password: str
+    host: str | None = None
+    port: int | None = None
+    use_ssl: bool | None = None
+    folder: str | None = None
+    database_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -34,6 +39,7 @@ class Settings:
     communities_csv: Path
     data_dir: Path
     sqlite_path: Path
+    max_attachment_bytes: int
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -67,12 +73,13 @@ class Settings:
             communities_csv=Path(os.getenv("COMMUNITIES_CSV", "assets/comunidades.csv")),
             data_dir=data_dir,
             sqlite_path=Path(os.getenv("SQLITE_PATH", str(data_dir / "processing.sqlite3"))),
+            max_attachment_bytes=int(os.getenv("MAX_ATTACHMENT_BYTES", str(25 * 1024 * 1024))),
         )
-        settings.validate()
+        settings.validate(require_mailboxes=False)
         return settings
 
-    def validate(self) -> None:
-        if not self.mailboxes:
+    def validate(self, *, require_mailboxes: bool = True) -> None:
+        if require_mailboxes and not self.mailboxes:
             raise RuntimeError("No hay buzones MAILBOX_N_EMAIL configurados")
         missing = [mailbox.email for mailbox in self.mailboxes if not mailbox.password]
         if missing:
@@ -87,6 +94,8 @@ class Settings:
             raise ValueError("IMAP_RETRY_DELAY_SECONDS no puede ser negativo")
         if self.poll_interval < 60 or self.poll_interval > 3600:
             raise ValueError("POLL_INTERVAL_SECONDS debe estar entre 60 y 3600")
+        if self.max_attachment_bytes < 1024 or self.max_attachment_bytes > 100 * 1024 * 1024:
+            raise ValueError("MAX_ATTACHMENT_BYTES debe estar entre 1 KiB y 100 MiB")
 
     def selected_mailboxes(self, requested: str | None) -> tuple[MailboxConfig, ...]:
         if requested is None:

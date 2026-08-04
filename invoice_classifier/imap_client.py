@@ -5,6 +5,7 @@ import logging
 import socket
 import ssl
 import time
+import re
 from types import TracebackType
 
 from .config import MailboxConfig
@@ -27,6 +28,7 @@ class ImapClient:
         self.retry_delay = retry_delay
         self.connection: imaplib.IMAP4 | None = None
         self.uidvalidity = ""
+        self.delimiter = "/"
 
     def __enter__(self) -> "ImapClient":
         self.open()
@@ -53,6 +55,7 @@ class ImapClient:
                     raise RuntimeError(f"No se pudo seleccionar {self.folder}")
                 self.connection = connection
                 self.uidvalidity = self._read_uidvalidity()
+                self.delimiter = self._read_delimiter()
                 return
             except TRANSIENT_ERRORS as error:
                 last_error = error
@@ -90,6 +93,15 @@ class ImapClient:
         value = response[0]
         return value.decode() if isinstance(value, bytes) else str(value)
 
+    def _read_delimiter(self) -> str:
+        status, rows = self._require_connection().list("", "")
+        if status == "OK" and rows:
+            line = rows[0].decode(errors="replace") if isinstance(rows[0], bytes) else str(rows[0])
+            match = re.search(r'\([^)]*\)\s+"([^"]+)"', line)
+            if match and match.group(1).upper() != "NIL":
+                return match.group(1)
+        return "/"
+
     def list_uids(self) -> list[str]:
         status, data = self._require_connection().uid("search", None, "ALL")
         if status != "OK":
@@ -110,11 +122,17 @@ class ImapClient:
         if status != "OK":
             raise RuntimeError(f"No se pudo marcar UID {uid} como leído")
 
+    def find_uid_by_message_id(self, message_id: str) -> str | None:
+        escaped = message_id.replace('"', '')[:500]
+        status, data = self._require_connection().uid("search", None, "HEADER", "Message-ID", f'"{escaped}"')
+        if status != "OK" or not data or not data[0]:
+            return None
+        values = data[0].split()
+        return values[-1].decode() if values else None
+
     def move(self, uid: str, destination: str) -> None:
         connection = self._require_connection()
-        create_status, _ = connection.create(destination)
-        if create_status not in {"OK", "NO"}:
-            raise RuntimeError(f"No se pudo asegurar la carpeta {destination}")
+        destination = self.ensure_folder(destination)
         capabilities = {
             item.decode().upper() if isinstance(item, bytes) else str(item).upper()
             for item in connection.capabilities
@@ -130,6 +148,19 @@ class ImapClient:
         if status != "OK":
             raise RuntimeError(f"No se pudo marcar UID {uid} para borrado")
         connection.expunge()
+
+    def ensure_folder(self, destination: str) -> str:
+        parts = [part for part in re.split(r"[/\\]+", destination) if part]
+        if not parts:
+            raise ValueError("Nombre de carpeta IMAP vacío")
+        safe_parts = [re.sub(r"[\x00-\x1f]+", " ", part).strip()[:100] for part in parts]
+        connection = self._require_connection()
+        for index in range(1, len(safe_parts) + 1):
+            path = self.delimiter.join(safe_parts[:index])
+            status, _ = connection.create(path)
+            if status not in {"OK", "NO"}:
+                raise RuntimeError(f"No se pudo asegurar la carpeta {path}")
+        return self.delimiter.join(safe_parts)
 
 
 # Nombre anterior conservado como alias para imports externos.

@@ -1,10 +1,50 @@
 services:
-  invoice-classifier:
+  web:
     build: .
+    image: invoice-classifier:latest
     restart: always
-    env_file:
-      - .env
+    command: ["gunicorn", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "2", "--timeout", "60", "invoice_classifier.webapp:create_app()"]
+    env_file: [.env]
+    ports:
+      - "${WEB_PORT:-8080}:8080"
     volumes:
       - ./data:/app/data
-      - ./assets/comunidades.csv:/app/assets/comunidades.csv:ro
+      - ./state:/app/state
+      - ./assets:/app/assets:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health',timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
 
+  worker:
+    image: invoice-classifier:latest
+    restart: always
+    command: ["python", "main.py"]
+    env_file: [.env]
+    volumes:
+      - ./data:/app/data
+      - ./state:/app/state
+      - ./assets:/app/assets:ro
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os,sqlite3; p=os.environ.get('SQLITE_PATH','/app/data/processing.sqlite3'); sqlite3.connect(p).execute('select 1')"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 768m
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

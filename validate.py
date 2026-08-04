@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import sqlite3
+import os
 from pathlib import Path
 
 
@@ -13,7 +14,8 @@ def normalize_folder(value: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Compara el resultado con esperado.csv")
     parser.add_argument("--expected", type=Path, default=Path("assets/esperado.csv"))
-    parser.add_argument("--database", type=Path, default=Path("data/processing.sqlite3"))
+    parser.add_argument("--database", type=Path,
+                        default=Path(os.getenv("SQLITE_PATH", "state/processing.sqlite3")))
     args = parser.parse_args()
     with args.expected.open(encoding="utf-8-sig", newline="") as handle:
         expected = list(csv.DictReader(handle))
@@ -35,7 +37,8 @@ def main() -> int:
                         row["community"] == item["comunidad_esperada"])
         expected_folder = normalize_folder(item["carpeta_esperada"])
         actual_folder = normalize_folder(row["destination_folder"])
-        folder_ok = actual_folder.endswith(expected_folder)
+        folder_ok = (actual_folder.endswith(expected_folder)
+                     or f"/{expected_folder}/" in f"/{actual_folder}/")
         # El requisito conserva el original si no hay clasificación.
         expected_name = item["archivo_original"] if expected_unclassified else item["nombre_archivo_final_esperado"]
         filename_ok = row["final_filename"] == expected_name

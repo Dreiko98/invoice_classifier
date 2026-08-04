@@ -4,6 +4,9 @@ from invoice_classifier.storage import ProcessingRepository
 from email.message import EmailMessage
 from types import SimpleNamespace
 from invoice_classifier import main
+from invoice_classifier.models import InvoiceData, ProcessingResult
+from decimal import Decimal
+from pathlib import Path
 
 
 def test_failure_in_one_mailbox_does_not_stop_another(monkeypatch):
@@ -99,3 +102,33 @@ def test_dry_run_does_not_mutate_mail_or_repository(monkeypatch, tmp_path):
     assert not FakeImapClient.marked
     assert not FakeImapClient.moved
     assert not list(tmp_path.rglob("*.pdf"))
+
+
+def test_changed_extractor_version_allows_controlled_reprocess(tmp_path):
+    repository = ProcessingRepository(tmp_path / "db.sqlite3")
+    metadata = dict(message_id=None, sender=None, subject=None, received_at=None,
+                    filename="old.pdf", digest="version-hash")
+    repository.register_downloaded(mailbox="first@example.com", uidvalidity="1", uid="1", **metadata)
+    repository.set_status("first@example.com", "1", "1", "version-hash", "classified")
+    with repository.connect() as db:
+        db.execute("UPDATE processed_attachments SET extractor_version='old-v0' WHERE mailbox='first@example.com'")
+
+    class Client:
+        mailbox = MailboxConfig("second@example.com", "secret")
+        uidvalidity = "2"
+
+    class Processor:
+        calls = 0
+
+        def process(self, path, _name, *, context=""):
+            self.calls += 1
+            return ProcessingResult(Path(path), "classified",
+                InvoiceData("Provider", "agua", "Address", Decimal("1"), "2026-08-01"),
+                "Community", 99)
+
+    processor = Processor()
+    attachment = ParsedAttachment("new.pdf", "new.pdf", b"%PDF-new", "version-hash")
+    main.process_attachment(client=Client(), repository=repository, processor=processor,
+        message=ParsedMessage(None, None, "Factura", None, (attachment,)), attachment=attachment,
+        uid="2", index=1, data_dir=tmp_path)
+    assert processor.calls == 1

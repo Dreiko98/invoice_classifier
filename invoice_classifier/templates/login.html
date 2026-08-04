@@ -1,0 +1,4 @@
+{% extends 'base.html' %}{% block title %}Acceso{% endblock %}{% block content %}
+<section class="login card"><h1>Acceso administrativo</h1><p>Introduce tus credenciales para gestionar el clasificador.</p>
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label>Usuario<input name="username" autocomplete="username" required autofocus></label>
+<label>Contraseña<input name="password" type="password" autocomplete="current-password" required></label><button>Entrar</button></form></section>{% endblock %}

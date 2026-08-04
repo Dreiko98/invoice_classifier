@@ -79,6 +79,35 @@ def test_login_cookie_csrf_and_community_crud(tmp_path):
         assert db.execute("SELECT COUNT(*) FROM audit_log WHERE entity_type='community'").fetchone()[0] == 1
 
 
+def test_secretary_navigation_hides_technical_sections(tmp_path):
+    app = create_app(config(tmp_path))
+    app.config["TESTING"] = True
+    client = app.test_client()
+    login(client)
+    page = client.get("/")
+    assert page.status_code == 200
+    assert b"Todo est\xc3\xa1 al d\xc3\xada" in page.data
+    assert b"Carpeta de destino" in page.data
+    assert b"Correos" in page.data
+    for technical_label in (b"Buzones", b"Servicios", b"Historial", b"Ejecuciones"):
+        assert technical_label not in page.data
+
+
+def test_review_link_only_appears_when_human_attention_is_required(tmp_path):
+    app = create_app(config(tmp_path))
+    app.config["TESTING"] = True
+    client = app.test_client()
+    login(client)
+    assert b"Revisar (" not in client.get("/").data
+    repository = app.extensions["admin_repository"]
+    with repository.connect() as db:
+        db.execute("""INSERT INTO processed_messages(mailbox,uidvalidity,message_uid,status,pdf_count,processed_at)
+            VALUES ('box@example.com','1','7','needs_review',1,CURRENT_TIMESTAMP)""")
+    page = client.get("/")
+    assert b"Revisar (1)" in page.data
+    assert b"factura que necesita" in page.data
+
+
 def test_mailbox_password_is_encrypted_by_web(tmp_path):
     cfg = config(tmp_path)
     app = create_app(cfg)
@@ -96,6 +125,22 @@ def test_mailbox_password_is_encrypted_by_web(tmp_path):
         encrypted = db.execute("SELECT encrypted_password FROM mailboxes").fetchone()[0]
     assert "plain-secret" not in encrypted
     assert SecretBox(cfg.master_key).decrypt(encrypted) == "plain-secret"
+
+
+def test_simple_ionos_mailbox_form_supplies_technical_defaults(tmp_path):
+    cfg = config(tmp_path)
+    app = create_app(cfg)
+    app.config["TESTING"] = True
+    client = app.test_client()
+    csrf, _ = login(client)
+    response = client.post("/mailboxes/new", data={
+        "csrf_token": csrf, "descriptive_name": "Facturas 1",
+        "email": "facturas@example.com", "password": "plain-secret", "active": "1",
+    })
+    assert response.status_code == 302
+    with sqlite3.connect(cfg.database_path) as db:
+        row = db.execute("SELECT imap_host,imap_port,use_ssl,username,input_folder FROM mailboxes").fetchone()
+    assert row == ("imap.ionos.es", 993, 1, "facturas@example.com", "INBOX")
 
 
 def test_mailbox_connection_test_is_simulated(monkeypatch, tmp_path):

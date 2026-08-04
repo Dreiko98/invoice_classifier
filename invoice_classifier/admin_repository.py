@@ -264,6 +264,21 @@ class AdminRepository:
                 "mailbox_rows": list(db.execute("SELECT * FROM mailboxes ORDER BY descriptive_name")),
             }
 
+    def attention_count(self) -> int:
+        """Return only finished items that require a human decision."""
+        with self.connect() as db:
+            attachment_count = db.execute(
+                "SELECT COUNT(*) FROM processed_attachments "
+                "WHERE status IN ('unclassified','needs_review','error')"
+            ).fetchone()[0]
+            message_count = db.execute(
+                """SELECT COUNT(*) FROM processed_messages pm WHERE pm.status='needs_review'
+                   AND NOT EXISTS (SELECT 1 FROM processed_attachments pa
+                       WHERE pa.mailbox=pm.mailbox AND pa.uidvalidity=pm.uidvalidity
+                       AND pa.message_uid=pm.message_uid)"""
+            ).fetchone()[0]
+        return int(attachment_count) + int(message_count)
+
     def history(self, filters: dict[str, str]) -> list[sqlite3.Row]:
         allowed = {"mailbox", "community", "provider", "service_type", "status", "original_filename", "sender", "subject", "attachment_sha256", "message_uid"}
         clauses, params = [], []

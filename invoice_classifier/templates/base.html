@@ -1,10 +1,9 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}Gestión de facturas{% endblock %}</title><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"></head>
+<title>{% block title %}Gestión de facturas{% endblock %}</title><link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='secretary.css') }}"></head>
 <body><header><a class="brand" href="{{ url_for('dashboard') }}">Gestión de facturas</a>{% if g.user %}<nav>
-<a href="{{ url_for('communities') }}">Comunidades</a><a href="{{ url_for('suppliers') }}">Proveedores</a>
-<a href="{{ url_for('mailboxes') }}">Buzones</a><a href="{{ url_for('service_types') }}">Servicios</a><a href="{{ url_for('reviews') }}">Revisión</a>
-<a href="{{ url_for('history') }}">Historial</a><a href="{{ url_for('runs') }}">Ejecuciones</a><a href="{{ url_for('storage') }}">Almacenamiento</a>
+<a href="{{ url_for('dashboard') }}">Inicio</a><a href="{{ url_for('communities') }}">Comunidades</a><a href="{{ url_for('suppliers') }}">Proveedores</a>
+<a href="{{ url_for('mailboxes') }}">Correos</a><a href="{{ url_for('storage') }}">Carpeta de destino</a>{% if attention_count %}<a class="attention-link" href="{{ url_for('reviews') }}">Revisar ({{ attention_count }})</a>{% endif %}
 <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="link">Salir</button></form>
 </nav>{% endif %}</header><main>
 {% for category,message in get_flashed_messages(with_categories=true) %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}

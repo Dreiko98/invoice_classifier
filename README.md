@@ -127,22 +127,24 @@ El primer comando es siempre un `dry-run`.
 
 ## Uso del panel
 
-El dashboard muestra el último ciclo, buzones, correos y facturas del día, revisiones,
-errores, comunidades y proveedores. “Ejecutar ciclo ahora” utiliza un lease SQLite y
-no permite dos workers simultáneos.
+El panel está pensado para personal administrativo sin conocimientos técnicos. El inicio
+indica **Todo está al día** durante el funcionamiento normal y solo muestra un aviso
+cuando una factura ya analizada necesita una decisión humana. La espera hasta el próximo
+ciclo de polling no se presenta como una tarea pendiente.
 
 Secciones:
 
 - **Comunidades**: alta, edición, baja lógica, búsqueda, datos administrativos, alias,
   direcciones alternativas, CUPS, contratos y referencias exactas.
 - **Proveedores**: datos, servicio principal, alias, marcas, dominios y CIF alternativos.
-- **Servicios**: catálogo ampliable; incluye diez valores iniciales.
-- **Buzones**: alta, edición, activación, contraseña cifrada y prueba de conexión.
-- **Almacenamiento**: raíz limitada a `ALLOWED_STORAGE_ROOTS`, estructura temporal y
-  botón de prueba de escritura.
-- **Revisión**: metadatos/cuerpo seguro, previsualización/descarga, correcciones,
-  confirmación, reprocesado explícito y marcado como no factura.
-- **Historial**: filtros, extracción, decisión, confianza, motivos, UID, hash y descarga.
+- **Correos**: alta simplificada de cuentas IONOS y prueba de conexión; servidor, puerto,
+  SSL, usuario e INBOX se completan automáticamente y la contraseña se cifra.
+- **Carpeta de destino**: elección de la raíz permitida y prueba de escritura.
+- **Revisar**: aparece en el menú únicamente cuando existen facturas ambiguas, no
+  clasificadas o con error que requieren intervención.
+
+Las rutas técnicas de buzones, servicios, ejecuciones e historial se conservan para
+soporte y administración, pero no aparecen en la navegación cotidiana.
 
 Archivar una comunidad, proveedor o buzón conserva el histórico. Los formularios usan
 CSRF, las cookies son `HttpOnly`/`SameSite=Lax` y los intentos de login se limitan.

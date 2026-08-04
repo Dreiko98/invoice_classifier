@@ -73,7 +73,10 @@ def create_app(config: AppConfig | None = None) -> Flask:
 
     @app.context_processor
     def template_globals() -> dict[str, Any]:
-        return {"csrf_token": g.auth_session["csrf_token"] if g.auth_session else login_csrf(settings)}
+        return {
+            "csrf_token": g.auth_session["csrf_token"] if g.auth_session else login_csrf(settings),
+            "attention_count": repository.attention_count() if g.user else 0,
+        }
 
     @app.after_request
     def security_headers(response: Any) -> Any:
@@ -262,7 +265,7 @@ def create_app(config: AppConfig | None = None) -> Flask:
     @app.get("/mailboxes")
     @login_required
     def mailboxes() -> Any:
-        return render_template("list.html", title="Buzones", entity="mailbox",
+        return render_template("mailboxes.html",
                                rows=repository.list_rows("mailboxes", search=request.args.get("q", "")))
 
     @app.route("/mailboxes/new", methods=["GET", "POST"])
@@ -273,7 +276,13 @@ def create_app(config: AppConfig | None = None) -> Flask:
         if request.method == "POST":
             try:
                 encrypted = secrets.encrypt(request.form["password"]) if request.form.get("password") else None
-                result = repository.save_mailbox(request.form.to_dict(), encrypted, row_id)
+                values = request.form.to_dict()
+                values.setdefault("imap_host", row["imap_host"] if row else "imap.ionos.es")
+                values.setdefault("imap_port", str(row["imap_port"] if row else 993))
+                values.setdefault("input_folder", row["input_folder"] if row else "INBOX")
+                values.setdefault("username", values.get("email", ""))
+                values["use_ssl"] = "1"
+                result = repository.save_mailbox(values, encrypted, row_id)
                 safe_values = {k: v for k, v in request.form.items() if k not in {"password", "csrf_token"}}
                 repository.audit(g.user["user_id"], "update" if row_id else "create", "mailbox", result,
                                  new=safe_values, ip=request.remote_addr)
@@ -409,8 +418,11 @@ def create_app(config: AppConfig | None = None) -> Flask:
                 WHERE pa.status IN ('unclassified','error','needs_review') ORDER BY pa.processed_at DESC"""))
             discarded = list(db.execute("""SELECT * FROM processed_messages
                 WHERE status='not_invoice' ORDER BY processed_at DESC LIMIT 200"""))
-            ambiguous_messages = list(db.execute("""SELECT * FROM processed_messages
-                WHERE status='needs_review' ORDER BY processed_at DESC LIMIT 200"""))
+            ambiguous_messages = list(db.execute("""SELECT * FROM processed_messages pm
+                WHERE pm.status='needs_review' AND NOT EXISTS (
+                    SELECT 1 FROM processed_attachments pa WHERE pa.mailbox=pm.mailbox
+                    AND pa.uidvalidity=pm.uidvalidity AND pa.message_uid=pm.message_uid)
+                ORDER BY pm.processed_at DESC LIMIT 200"""))
         return render_template("reviews.html", rows=rows,
             communities=repository.list_rows("communities", active_only=True),
             suppliers=repository.list_rows("suppliers", active_only=True),

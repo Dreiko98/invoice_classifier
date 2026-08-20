@@ -6,3 +6,15 @@ __pycache__/
 data/
 state/
 data_backup_*/
+
+# Credenciales privadas de Google / cuentas de servicio
+credentials.json
+credentials*.json
+*service-account*.json
+salvest-gestor-6b74771ccb5b.json
+oauth_client.json
+oauth_token.json
+token.json
+drive_test_folders.json
+drive_connection_test*.txt
+Comunidades_Salvest_CORREGIDO.csv
